@@ -4,6 +4,7 @@ use crate::logic::{
     CancelReason,
     DeviceMode,
     DeviceType,
+    HandlerAbort,
     HardwareError,
     LatchState,
     LatchStatus,
@@ -30,7 +31,9 @@ enum Event {
     Request,
 
     DetachConfirm,
-    DetachCancel,
+    DetachCancel {
+        abort: HandlerAbort,
+    },
     DetachTimeout,
 
     AttachComplete,
@@ -208,8 +211,8 @@ impl<A: Adapter> Core<A> {
             Event::DetachConfirm => {
                 self.on_detach_confirm()
             },
-            Event::DetachCancel => {
-                self.on_detach_cancel()
+            Event::DetachCancel { abort } => {
+                self.on_detach_cancel(abort)
             },
             Event::DetachTimeout => {
                 self.on_detach_timeout()
@@ -349,7 +352,7 @@ impl<A: Adapter> Core<A> {
         self.device.latch_confirm().context("DTX device error")
     }
 
-    fn on_detach_cancel(&mut self) -> Result<()> {
+    fn on_detach_cancel(&mut self, abort: HandlerAbort) -> Result<()> {
         // internal event, sent by adapter when canceling latch open
 
         if *self.state.ec != EcState::InProgress {
@@ -363,7 +366,12 @@ impl<A: Adapter> Core<A> {
         }
 
         debug!(target: "sdtxd::core", "canceling detachment");
-        self.device.latch_cancel().context("DTX device error")
+        self.device.latch_cancel().context("DTX device error")?;
+
+        // The EC responds to this with a generic request event, via which the
+        // actual cancellation is handled. That event does not tell us who
+        // canceled, so forward the information from the handler here.
+        self.adapter.detachment_aborted(&abort)
     }
 
     fn on_detach_timeout(&mut self) -> Result<()> {
@@ -699,8 +707,8 @@ impl DtHandle {
         let _ = self.inject.send(Event::DetachConfirm);
     }
 
-    pub fn cancel(&self) {
-        let _ = self.inject.send(Event::DetachCancel);
+    pub fn cancel(&self, abort: HandlerAbort) {
+        let _ = self.inject.send(Event::DetachCancel { abort });
     }
 
     pub fn timeout(&self) {
@@ -763,6 +771,10 @@ pub trait Adapter {
     }
 
     fn detachment_complete(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    fn detachment_aborted(&mut self, abort: &HandlerAbort) -> Result<()> {
         Ok(())
     }
 
@@ -842,6 +854,12 @@ macro_rules! impl_adapter_for_tuple {
             fn detachment_complete(&mut self) -> Result<()> {
                 let ($($name,)+) = self;
                 ($($name.detachment_complete()?,)+);
+                Ok(())
+            }
+
+            fn detachment_aborted(&mut self, abort: &HandlerAbort) -> Result<()> {
+                let ($($name,)+) = self;
+                ($($name.detachment_aborted(abort)?,)+);
                 Ok(())
             }
 

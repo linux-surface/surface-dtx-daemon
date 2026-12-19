@@ -40,6 +40,9 @@ The main configuration files can be found under
 Here you can specify the handler-scripts for supported events and other options.
 All options are explained in these files, the configuration language is TOML, default attach and detach handler scripts are included. 
 
+If the detach handler aborts the detachment, `surface-dtx-userd` shows a notification.
+The handler can provide the reason for this by writing `abort-reason=<code>` and (optionally, multiple times) `abort-detail=<text>` lines to its standard output, see the comments in the default `detach.sh`.
+
 Furthermore, a per-user configuration for the user daemon can also be created under `$XDG_CONFIG_HOME/surface-dtx/surface-dtx-userd.conf` (if not set, `$XDG_CONFIG_HOME` defaults to `.config`).
 
 ## Building a Package from Source
