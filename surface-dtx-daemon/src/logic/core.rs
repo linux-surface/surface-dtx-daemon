@@ -427,13 +427,13 @@ impl<A: Adapter> Core<A> {
 
         match *self.state.ec {
             EcState::Ready => {                             // no detachment in progress
-                debug!(target: "sdtxd::core", %reason, "cancel: detachment prevented");
+                warn!(target: "sdtxd::core", %reason, "cancel: detachment prevented by EC");
 
                 // forward to adapter
                 self.adapter.request_inhibited(reason)
             },
             EcState::InProgress | EcState::Confirmed => {   // detachment in progress
-                debug!(target: "sdtxd::core", %reason, "cancel: detachment canceled");
+                warn!(target: "sdtxd::core", %reason, "cancel: detachment canceled by EC");
 
                 // reset EC state
                 self.state.ec.set(EcState::Ready);
