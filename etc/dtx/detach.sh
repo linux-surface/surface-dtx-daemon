@@ -1,6 +1,12 @@
 #!/usr/bin/env sh
 # surface-dtx detachment handler
 
+# do not detach while the discrete GPU in the base is in use (remove to disable)
+check_dgpu=/usr/lib/surface-dtx/check-dgpu
+if [ -x "$check_dgpu" ]; then
+    "$check_dgpu" || exit $EXIT_DETACH_ABORT
+fi
+
 # unmount all USB devices
 for usb_dev in /dev/disk/by-id/usb-*
 do

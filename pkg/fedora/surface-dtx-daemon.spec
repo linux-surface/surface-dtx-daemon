@@ -7,6 +7,7 @@ License:    MIT
 URL:        https://github.com/linux-surface/surface-dtx-daemon
 
 Requires:       dbus libgcc
+Requires:       coreutils findutils grep sed
 %{?systemd_requires}
 BuildRequires:  rust cargo dbus-devel systemd-rpm-macros
 
@@ -38,6 +39,7 @@ install -D -m644 "target/etc/dtx/surface-dtx-daemon.conf" "%{buildroot}/etc/surf
 install -D -m644 "target/etc/dtx/surface-dtx-userd.conf" "%{buildroot}/etc/surface-dtx/surface-dtx-userd.conf"
 install -D -m755 "target/etc/dtx/attach.sh" "%{buildroot}/etc/surface-dtx/attach.sh"
 install -D -m755 "target/etc/dtx/detach.sh" "%{buildroot}/etc/surface-dtx/detach.sh"
+install -D -m755 "target/lib/check-dgpu" "%{buildroot}/usr/lib/surface-dtx/check-dgpu"
 install -D -m644 "target/etc/systemd/surface-dtx-daemon.service" "%{buildroot}/usr/lib/systemd/system/surface-dtx-daemon.service"
 install -D -m644 "target/etc/systemd/surface-dtx-userd.service" "%{buildroot}/usr/lib/systemd/user/surface-dtx-userd.service"
 install -D -m644 "target/etc/dbus/org.surface.dtx.conf" "%{buildroot}/etc/dbus-1/system.d/org.surface.dtx.conf"
@@ -69,6 +71,7 @@ install -D -m644 "target/surface-dtx-userd.fish" "%{buildroot}/usr/share/fish/ve
 %config(noreplace) /etc/surface-dtx/*
 /usr/bin/surface-dtx-daemon
 /usr/bin/surface-dtx-userd
+/usr/lib/surface-dtx/
 /usr/lib/systemd/system/surface-dtx-daemon.service
 /usr/lib/systemd/user/surface-dtx-userd.service
 /usr/share/bash-completion/completions/surface-dtx-daemon

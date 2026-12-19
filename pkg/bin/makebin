@@ -67,6 +67,9 @@ package() {
 	install -D -m755 "etc/dtx/attach.sh"               "$pkgdir/surface-dtx/attach.sh"
 	install -D -m755 "etc/dtx/detach.sh"               "$pkgdir/surface-dtx/detach.sh"
 
+	# helper scripts
+	install -D -m755 "lib/check-dgpu" "$pkgdir/lib/surface-dtx/check-dgpu"
+
 	# systemd service files
 	install -D -m644 "etc/systemd/surface-dtx-daemon.service" "$pkgdir/systemd/surface-dtx-daemon.service"
 	install -D -m644 "etc/systemd/surface-dtx-userd.service"  "$pkgdir/systemd/surface-dtx-userd.service"

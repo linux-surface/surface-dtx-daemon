@@ -367,13 +367,20 @@ impl Core {
 /// Codes that are not known here result in a generic message.
 fn abort_message(reason: &str, details: &[String]) -> String {
     let message: Cow<'static, str> = match reason {
-        "unspecified" => "The detachment handler has blocked the detachment.".into(),
-        _ => format!("The detachment handler has blocked the detachment ({reason}).").into(),
+        "dgpu-active" => "The dedicated GPU has not powered down yet. \
+                          Please try again in a moment.".into(),
+        "dgpu-in-use" => "The dedicated GPU is in use. \
+                          Please close the following programs first:".into(),
+        "dgpu-runtime-pm" => "The dedicated GPU cannot be powered down by its driver. \
+                              This is a known issue after re-attaching the base. \
+                              Rebooting with the base attached should resolve it.".into(),
+        "check-failed" => "Failed to check if the dedicated GPU is in use. \
+                           Please consult the logs for more details.".into(),
+        "unspecified" => "The detachment handler has blocked the detachment. \
+                          Please consult the logs for more details.".into(),
+        _ => format!("The detachment handler has blocked the detachment ({reason}). \
+                      Please consult the logs for more details.").into(),
     };
-
-    if details.is_empty() {
-        return format!("{message} Please consult the logs for more details.");
-    }
 
     // The body may contain markup, so details need to be escaped.
     details.iter().fold(message.into_owned(), |body, detail| {
@@ -404,7 +411,8 @@ mod tests {
     fn abort_message_escapes_details() {
         assert_eq!(
             abort_message("some-code", &["<b>a</b> & b (1)".into(), "c (2)".into()]),
-            "The detachment handler has blocked the detachment (some-code).\n\
+            "The detachment handler has blocked the detachment (some-code). \
+             Please consult the logs for more details.\n\
              &lt;b&gt;a&lt;/b&gt; &amp; b (1)\nc (2)"
         );
     }

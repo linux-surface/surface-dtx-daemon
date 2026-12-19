@@ -22,6 +22,9 @@ override_dh_install:
 	install -D -m755 "etc/dtx/attach.sh" "${pkgdir}/etc/surface-dtx/attach.sh"
 	install -D -m755 "etc/dtx/detach.sh" "${pkgdir}/etc/surface-dtx/detach.sh"
 
+	# helper scripts
+	install -D -m755 "lib/check-dgpu" "${pkgdir}/usr/lib/surface-dtx/check-dgpu"
+
 	# systemd service files
 	install -D -m644 "etc/systemd/surface-dtx-daemon.service" "${pkgdir}/usr/lib/systemd/system/surface-dtx-daemon.service"
 	install -D -m644 "etc/systemd/surface-dtx-userd.service" "${pkgdir}/usr/lib/systemd/user/surface-dtx-userd.service"
