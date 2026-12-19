@@ -4,6 +4,7 @@ use crate::logic::{
     AtHandle,
     DtHandle,
     DtcHandle,
+    HandlerAbort,
 };
 use crate::utils::taskq::TaskSender;
 
@@ -87,7 +88,7 @@ impl Adapter for ProcessAdapter {
             trace!(target: "sdtxd::proc", "detachment process started");
 
             // run handler if specified
-            let status = if let Some(ref path) = handler {
+            let (status, abort) = if let Some(ref path) = handler {
                 debug!(target: "sdtxd::proc", ?path, ?dir, "running detachment handler");
 
                 // run handler
@@ -103,11 +104,11 @@ impl Adapter for ProcessAdapter {
                 output.log("detachment handler");
 
                 // confirm latch open/detach commence based on return status
-                ExitStatus::from(output.status)
+                (ExitStatus::from(output.status), HandlerAbort::from_output(&output.stdout))
 
             } else {
                 debug!(target: "sdtxd::proc", "no detachment handler specified, skipping");
-                ExitStatus::Commence
+                (ExitStatus::Commence, HandlerAbort::from_output(&[]))
             };
 
             // send response, will be ignored if already canceled
@@ -115,8 +116,9 @@ impl Adapter for ProcessAdapter {
                 debug!(target: "sdtxd::proc", "detachment commencing based on handler response");
                 handle.confirm();
             } else {
-                debug!(target: "sdtxd::proc", "detachment canceled based on handler response");
-                handle.cancel();
+                debug!(target: "sdtxd::proc", reason=%abort.reason,
+                       "detachment canceled based on handler response");
+                handle.cancel(abort);
             }
 
             trace!(target: "sdtxd::proc", "detachment process completed");

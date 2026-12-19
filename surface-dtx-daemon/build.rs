@@ -31,6 +31,7 @@ fn main() {
         "etc/dtx/surface-dtx-daemon.conf",
         "etc/systemd/surface-dtx-daemon.service",
         "etc/udev/40-surface_dtx.rules",
+        "lib/check-dgpu",
     ];
 
     for file in files {

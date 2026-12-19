@@ -1,0 +1,120 @@
+#!/usr/bin/env sh
+# surface-dtx: check if the discrete GPU in the base can be removed
+#
+# Called by the default detachment handler (/etc/surface-dtx/detach.sh). Exits
+# with a non-zero status if the base should not be detached. In that case, the
+# reason is written to standard output in the format described in detach.sh.
+#
+# Removing the GPU while a process has it open can block the removal forever, in
+# which case a reboot is required to get the GPU working again. Checking the
+# power state alone is not sufficient to prevent this, as the GPU can be
+# suspended while processes still have it open.
+#
+# This file is replaced on updates. To disable the check, remove the call to it
+# from detach.sh.
+
+export LC_ALL=C
+
+sys=/sys
+proc=/proc
+
+# Time in seconds to wait for an unused GPU to power down.
+suspend_timeout=15
+
+
+abort() {
+    echo "abort-reason=$1"
+    [ -z "$2" ] || printf '%s\n' "$2" | sed 's/^/abort-detail=/'
+    exit 1
+}
+
+# Print all processes that have the device nodes of the given GPU open or
+# mapped, as "<name> (<pid>)".
+#
+# This only looks at the link targets in /proc/<pid>/fd and never at the files
+# themselves: Those may be inaccessible, even for root (e.g. FUSE mounts).
+list_users() {
+    maps='/dev/nvidia[^ ]*'
+    set -- "$1" -lname '/dev/nvidia*'
+
+    for node in "$1"/drm/card* "$1"/drm/renderD*; do
+        [ -e "$node" ] || continue
+        node=/dev/dri/${node##*/}
+
+        maps="$maps|$node"
+        set -- "$@" -o -lname "$node" -o -lname "$node (deleted)"
+    done
+    shift
+
+    # Processes may exit while we are looking at them, so ignore errors.
+    {
+        find "$proc"/[0-9]*/fd -maxdepth 1 \( "$@" \) -print 2> /dev/null
+        grep -lE " ($maps)( \(deleted\))?\$" "$proc"/[0-9]*/maps 2> /dev/null
+    } | sed "s|^$proc/||; s|/.*||" | sort -un | while read -r pid; do
+        { read -r name < "$proc/$pid/comm"; } 2> /dev/null || continue
+        printf '%s (%s)\n' "$name" "$pid"
+    done
+}
+
+# Check if the given GPU is expected to power down when it is not in use. This
+# depends on the GPU, driver, and configuration. If it does not, we can not tell
+# anything from its power state.
+expect_suspend() {
+    [ -e "$1/power_state" ] || return 1
+    [ "$(cat "$1/power/control")" = auto ] || return 1
+
+    info=$proc/driver/nvidia/gpus/${1##*/}/power
+    [ -e "$info" ] || return 1
+
+    case $(sed -n 's/^Runtime D3 status: *//p' "$info") in
+    Enabled*)
+        return 0
+        ;;
+    "Not supported"*)
+        # The GPU supports it, but the driver has failed to set it up. Known to
+        # happen after re-attaching the base, see
+        # https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1507
+        grep -q '^ *Video Memory Off: *Supported' "$info" && abort dgpu-runtime-pm
+        ;;
+    esac
+
+    return 1
+}
+
+check_gpu() {
+    # Make sure we can actually see what other processes have open, as errors are
+    # ignored later on.
+    ls "$proc/1/fd" > /dev/null 2>&1 \
+        || abort check-failed "not permitted to inspect processes"
+    find "$proc/self/fd" -maxdepth 0 -lname x > /dev/null 2>&1 \
+        || abort check-failed "unsupported version of find"
+
+    remaining=$suspend_timeout
+    while :; do
+        users=$(list_users "$1")
+        [ -z "$users" ] || abort dgpu-in-use "$users"
+
+        expect_suspend "$1" || return
+        [ "$(cat "$1/power_state")" != D3cold ] || return
+
+        [ "$remaining" -gt 0 ] || abort dgpu-active
+        remaining=$((remaining - 1))
+        sleep 1
+    done
+}
+
+
+for dev in "$sys"/bus/pci/devices/*; do
+    # NVIDIA display controllers only
+    case "$(cat "$dev/vendor" "$dev/class" 2> /dev/null | tr '\n' ' ')" in
+    "0x10de 0x03"*) ;;
+    *) continue ;;
+    esac
+
+    # cannot be in use without a driver
+    [ -e "$dev/driver" ] || continue
+
+    check_gpu "$dev"
+done
+
+exit 0

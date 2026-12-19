@@ -1,3 +1,6 @@
+mod abort;
+pub use self::abort::HandlerAbort;
+
 mod core;
 pub use self::core::{Adapter, AtHandle, Core, DtHandle, DtcHandle};
 

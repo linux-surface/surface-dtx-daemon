@@ -8,12 +8,13 @@ use dbus::{Message, MessageType};
 use dbus::arg::{Variant, RefArg};
 
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Event {
     DetachmentInhibited { reason: CancelReason },
     DetachmentStart,
     DetachmentReady,
     DetachmentComplete,
+    DetachmentAborted { reason: String, details: Vec<String> },
     DetachmentCancel { reason: CancelReason },
     DetachmentCancelStart,
     DetachmentCancelComplete,
@@ -69,7 +70,17 @@ impl Event {
                     .and_then(CancelReason::try_from)
                     .context("Protocol error")?;
 
-                Event::DetachmentCancel { reason }
+                // additional values, only present if canceled by the handler
+                match args.get("handler-reason").and_then(|v| v.as_str()) {
+                    Some(reason) => Event::DetachmentAborted {
+                        reason: reason.to_owned(),
+                        details: args.get("handler-details")
+                            .and_then(|v| v.0.as_iter())
+                            .map(|it| it.filter_map(|x| x.as_str()).map(str::to_owned).collect())
+                            .unwrap_or_default(),
+                    },
+                    None => Event::DetachmentCancel { reason },
+                }
             },
             "detachment:cancel:start" => {
                 Event::DetachmentCancelStart
