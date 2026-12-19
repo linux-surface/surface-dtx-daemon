@@ -118,12 +118,12 @@ impl ServiceHandle {
         let path = Service::PATH.into();
         let interface = Service::INTERFACE.into();
 
+        trace!(target: "sdtxd::srvc", object=Service::PATH, interface=Service::INTERFACE,
+               value=?event, "emmiting event");
+
         // build signal message
         let mut signal = Message::signal(&path, &interface, &"Event".into());
         signal.append_all(event);
-
-        trace!(target: "sdtxd::srvc", object=Service::PATH, interface=Service::INTERFACE,
-               value=?event, "emmiting event");
 
         // only fails when memory runs out
         self.conn.send(signal).unwrap();

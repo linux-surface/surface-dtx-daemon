@@ -15,6 +15,7 @@ pub struct Core {
     session:  Arc<SyncConnection>,
     canceled: bool,
     notif:    Option<NotificationHandle>,
+    aborted:  Option<NotificationHandle>,
 }
 
 impl Core {
@@ -23,6 +24,7 @@ impl Core {
             session,
             canceled: false,
             notif:    None,
+            aborted:  None,
         }
     }
 
@@ -34,6 +36,9 @@ impl Core {
             Event::DetachmentStart                => self.on_detachment_start().await,
             Event::DetachmentReady                => self.on_detachment_ready().await,
             Event::DetachmentComplete             => self.on_detachment_complete().await,
+            Event::DetachmentAborted { reason, details } => {
+                self.on_detachment_aborted(&reason, &details).await
+            },
             Event::DetachmentCancel { reason }    => self.on_detachment_cancel(reason).await,
             Event::DetachmentCancelTimeout        => self.on_detachment_cancel_timeout().await,
             Event::DetachmentUnexpected           => self.on_detachment_unexpected().await,
@@ -117,6 +122,15 @@ impl Core {
         self.close_current_notification().await?;
         self.canceled = false;
 
+        // a new attempt makes the message about the last one obsolete
+        if let Some(handle) = self.aborted.take() {
+            if let Err(err) = handle.close(&self.session).await {
+                // may already have been dismissed by the user
+                debug!(target: "sdtxu::notify", id = handle.id, error = %err,
+                       "failed to close notification");
+            }
+        }
+
         Ok(())
     }
 
@@ -148,6 +162,26 @@ impl Core {
     async fn on_detachment_complete(&mut self) -> Result<()> {
         // close detachment-ready notification
         self.close_current_notification().await
+    }
+
+    async fn on_detachment_aborted(&mut self, reason: &str, details: &[String]) -> Result<()> {
+        self.canceled = true;
+
+        let handle = Notification::create("Surface DTX")
+            .summary("Surface DTX: Detachment blocked")
+            .body(abort_message(reason, details))
+            .hint_s("image-path", "input-tablet")
+            .hint_s("category", "device")
+            .hint("urgency", 2)
+            .build()
+            .show(&self.session).await
+            .context("Failed to display notification")?;
+
+        trace!(target: "sdtxu::notify", id = handle.id, ty = "detach-aborted",
+               "displaying notification");
+
+        self.aborted = Some(handle);
+        Ok(())
     }
 
     async fn on_detachment_cancel(&mut self, reason: CancelReason) -> Result<()> {
@@ -323,5 +357,55 @@ impl Core {
             },
             None => Ok(()),
         }
+    }
+}
+
+
+/// Text for a detachment aborted by the handler.
+///
+/// Maps the language-neutral reason codes provided by the handler to messages.
+/// Codes that are not known here result in a generic message.
+fn abort_message(reason: &str, details: &[String]) -> String {
+    let message: Cow<'static, str> = match reason {
+        "unspecified" => "The detachment handler has blocked the detachment.".into(),
+        _ => format!("The detachment handler has blocked the detachment ({reason}).").into(),
+    };
+
+    if details.is_empty() {
+        return format!("{message} Please consult the logs for more details.");
+    }
+
+    // The body may contain markup, so details need to be escaped.
+    details.iter().fold(message.into_owned(), |body, detail| {
+        let detail = detail
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+
+        body + "\n" + &detail
+    })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abort_message_generic() {
+        assert_eq!(
+            abort_message("unspecified", &[]),
+            "The detachment handler has blocked the detachment. \
+             Please consult the logs for more details."
+        );
+    }
+
+    #[test]
+    fn abort_message_escapes_details() {
+        assert_eq!(
+            abort_message("some-code", &["<b>a</b> & b (1)".into(), "c (2)".into()]),
+            "The detachment handler has blocked the detachment (some-code).\n\
+             &lt;b&gt;a&lt;/b&gt; &amp; b (1)\nc (2)"
+        );
     }
 }

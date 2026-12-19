@@ -18,3 +18,11 @@ exit $EXIT_DETACH_COMMENCE
 # executed. It is therefore the the responsibility of this handler-executable
 # to ensure the device state is properly reset to the state before its
 # execution, if required.
+#
+# When aborting, the handler can tell the user why by writing the following
+# lines to its standard output, which are then shown by surface-dtx-userd:
+#
+#   abort-reason=<code>     Code consisting of lower-case letters, digits, and
+#                           dashes.
+#   abort-detail=<text>     Additional information, shown as-is. Can be given
+#                           multiple times.

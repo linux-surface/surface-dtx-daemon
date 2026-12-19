@@ -6,6 +6,7 @@ use crate::logic::{
     DeviceMode,
     DtHandle,
     DtcHandle,
+    HandlerAbort,
     LatchState,
     LatchStatus,
 };
@@ -63,6 +64,11 @@ impl Adapter for ServiceAdapter {
 
     fn detachment_complete(&mut self) -> Result<()> {
         self.service.emit_event(Event::DetachmentComplete);
+        Ok(())
+    }
+
+    fn detachment_aborted(&mut self, abort: &HandlerAbort) -> Result<()> {
+        self.service.emit_event(Event::DetachmentAborted { abort: abort.clone() });
         Ok(())
     }
 
